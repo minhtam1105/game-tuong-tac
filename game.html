@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gỡ Bỏ Nhãn Dán - Hiểu Về Người Tự Kỷ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Be Vietnam Pro -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+      background-color: #f0f4f8;
+      user-select: none;
+    }
+
+    /* Nền ảnh puzzle phủ kín màn hình, nằm dưới mọi lớp tương tác */
+    #puzzle-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image: url("./Ảnh bg.jpg");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+
+    /* Hiệu ứng tim đập nhẹ cho trái tim trắng ở giữa */
+    @keyframes heartPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 14px rgba(255,255,255,0.9)); }
+      50% { transform: scale(1.1); filter: drop-shadow(0 0 26px rgba(255,255,255,1)); }
+    }
+    .heart-glow {
+      animation: heartPulse 2.4s ease-in-out infinite;
+    }
+
+    /* Khung chứa mỗi dải băng giấy Washi / Masking Tape */
+    .tape-wrapper {
+      position: relative;
+      width: 94%;
+      max-width: 520px;
+      height: 54px;
+      margin: -9px auto;
+      cursor: pointer;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease, height 0.45s ease, margin 0.45s ease, opacity 0.4s ease;
+      filter: drop-shadow(0 6px 10px rgba(232, 236, 226, 0.22));
+    }
+
+    @media (min-width: 640px) {
+      .tape-wrapper {
+        height: 62px;
+        margin: -11px auto;
+      }
+    }
+
+    .tape-wrapper:hover:not(.tearing):not(.removed) {
+      filter: brightness(1.05) drop-shadow(0 10px 18px rgba(32, 40, 18, 0.28));
+      z-index: 35 !important;
+    }
+
+    /* Khi nhãn đang được chọn */
+    .tape-wrapper.active:not(.tearing):not(.removed) {
+      z-index: 40 !important;
+      transform: scale(1.06) rotate(0deg) !important;
+      filter: drop-shadow(0 0 0 rgba(255,255,255,0)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.95)) drop-shadow(0 14px 24px rgba(32, 40, 18, 0.32));
+    }
+
+    /* Hai nửa băng giấy chồng khít lên nhau khi nguyên vẹn */
+    .tape-half {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+
+    .tape-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Chữ in trên băng giấy */
+    .tape-text-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #2f381c;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.32);
+      pointer-events: none;
+      font-size: 0.88rem;
+      padding: 0 24px;
+      text-align: center;
+    }
+
+    @media (min-width: 640px) {
+      .tape-text-layer {
+        font-size: 1.08rem;
+      }
+    }
+
+    /* Hiệu ứng XÉ NHÃN thành 2 nửa trái & phải */
+    .tape-wrapper.tearing {
+      pointer-events: none;
+      z-index: 45 !important;
+    }
+
+    .tape-wrapper.tearing .tape-half-left {
+      transform: translate(-52%, 28px) rotate(-17deg) scale(0.92);
+      opacity: 0;
+    }
+
+    .tape-wrapper.tearing .tape-half-right {
+      transform: translate(52%, 34px) rotate(19deg) scale(0.92);
+      opacity: 0;
+    }
+
+    /* Sau khi xé xong thì thu gọn vị trí */
+    .tape-wrapper.removed {
+      height: 0 !important;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* Hiệu ứng rung nhẹ khi trả lời sai */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      15% { transform: translateX(-8px); }
+      30% { transform: translateX(8px); }
+      45% { transform: translateX(-6px); }
+      60% { transform: translateX(6px); }
+      75% { transform: translateX(-3px); }
+      90% { transform: translateX(3px); }
+    }
+    .shake-animation {
+      animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    /* Hiệu ứng glassmorphism cho thẻ câu hỏi */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.16);
+    }
+
+    /* Canvas cho hiệu ứng pháo giấy confetti */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.88) translateY(16px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop-in {
+      animation: popIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .btn-choice {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+    .btn-choice:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.04);
+    }
+    .btn-choice:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="relative min-h-screen flex flex-col items-center justify-between p-3 sm:p-5">
+
+  <!-- Bộ lọc SVG dùng chung cho vân giấy/hạt noise giống băng giấy Washi -->
+  <svg width="0" height="0" style="position:absolute; pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="washi-noise" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="noise"/>
+        <feColorMatrix type="matrix" values="
+          0.9 0   0   0 0.05
+          0   0.9 0   0 0.05
+          0   0   0.9 0 0.05
+          0   0   0   0.18 0" in="noise" result="coloredNoise"/>
+        <feComposite operator="in" in="coloredNoise" in2="SourceGraphic" result="clippedNoise"/>
+        <feBlend mode="multiply" in="SourceGraphic" in2="clippedNoise"/>
+      </filter>
+
+      <linearGradient id="olive-tape-grad-1" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#f4f2ed" stop-opacity="0.96"/>
+        <stop offset="50%" stop-color="#f4f2ed" stop-opacity="0.96"/>
+        <stop offset="100%" stop-color="#f4f2ed" stop-opacity="0.96"/>
+      </linearGradient>
+
+      <linearGradient id="olive-tape-grad-2" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#f4f2ed" stop-opacity="0.96"/>
+        <stop offset="50%" stop-color="#f4f2ed" stop-opacity="0.96"/>
+        <stop offset="100%" stop-color="#f4f2ed" stop-opacity="0.96"/>
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <!-- Nền ảnh Puzzle -->
+  <div id="puzzle-bg" aria-hidden="true"></div>
+
+  <!-- Canvas pháo giấy khi chiến thắng -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Thanh tiêu đề & nút bật/tắt âm thanh -->
+  <header class="relative z-20 w-full max-w-3xl flex flex-wrap items-center justify-between gap-2 mb-2">
+    <div class="glass-card px-4 py-2 rounded-2xl flex items-center gap-2.5">
+      <span class="text-xl" aria-hidden="true">🧩</span>
+      <div>
+        <h1 class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight">
+          GỠ BỎ ĐỊNH KIẾN
+        </h1>
+        <p class="text-[11px] sm:text-xs font-medium text-slate-600 leading-tight">
+          Nhìn khác để hiểu đúng
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Badge tiến độ -->
+      <div class="glass-card px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-1.5">
+        <span>Đã gỡ bỏ:</span>
+        <span id="progress-text" class="text-teal-700 font-extrabold">0/6</span>
+        <span>nhãn</span>
+      </div>
+
+      <!-- Nút bật/tắt âm thanh -->
+      <button id="sound-toggle" type="button" title="Bật/Tắt âm thanh"
+        class="glass-card p-2.5 rounded-2xl text-slate-700 hover:bg-white transition cursor-pointer flex items-center justify-center">
+        <span id="sound-icon" class="text-base leading-none">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Khu vực chính: Trái tim trắng ở giữa + Chồng băng giấy Washi đè lên -->
+  <main class="relative z-10 w-full max-w-3xl flex-1 flex flex-col items-center justify-center my-2 gap-4 sm:gap-6">
+
+    <!-- Sân khấu nhãn dán & trái tim trung tâm -->
+    <div class="relative w-full min-h-[270px] sm:min-h-[320px] flex flex-col items-center justify-center py-4 overflow-visible">
+
+      <!-- Trái tim trắng nổi bật ở chính giữa nền puzzle -->
+      <div id="center-heart" class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+        <svg class="w-28 h-28 sm:w-36 sm:h-36 heart-glow" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M50 88C50 88 12 63.5 12 34.5C12 22.5 21.5 13 33.5 13C40.8 13 46.8 16.8 50 22.5C53.2 16.8 59.2 13 66.5 13C78.5 13 88 22.5 88 34.5C88 63.5 50 88 50 88Z" fill="#FFFFFF"/>
+        </svg>
+      </div>
+
+      <!-- Chồng 6 dải băng giấy Washi (render bằng JS) -->
+      <div id="labels-container" class="relative z-10 w-full max-w-xl flex flex-col items-center justify-center px-2 py-2"></div>
+    </div>
+
+    <!-- Khu vực thẻ câu hỏi & tương tác bên dưới (Glassmorphism) -->
+    <section id="question-card" class="glass-card w-full max-w-2xl rounded-3xl p-5 sm:p-7 transition-all duration-300">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="hidden inline-flex items-center gap-2 bg-[#5c6a38] text-white px-3.5 py-1 rounded-full text-xs sm:text-sm">
+          <span class="w-2 h-2 rounded-full bg-lime-200 inline-block"></span>
+          <span>NHÃN:</span>
+          <span id="current-label-name">KHÓ GẦN</span>
+        </div>
+      </div>
+
+      <p id="question-text" class="text-base sm:text-lg md:text-xl font-bold text-slate-800 leading-relaxed mb-5 min-h-[3.5rem]">
+        Đang tải câu hỏi...
+      </p>
+
+      <!-- 2 nút lựa chọn lớn: SỰ THẬT & ĐỊNH KIẾN -->
+      <div id="choices-area" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+        <button type="button" data-choice="fact"
+          class="btn-choice w-full py-3.5 sm:py-4 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-base sm:text-lg shadow-lg shadow-emerald-500/30 border-b-4 border-emerald-700 flex items-center justify-center gap-2 cursor-pointer">
+          <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+          </svg>
+          <span>SỰ THẬT</span>
+        </button>
+
+        <button type="button" data-choice="prejudice"
+          class="btn-choice w-full py-3.5 sm:py-4 px-5 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white font-extrabold text-base sm:text-lg shadow-lg shadow-rose-500/30 border-b-4 border-rose-700 flex items-center justify-center gap-2 cursor-pointer">
+          <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+          <span>ĐỊNH KIẾN</span>
+        </button>
+      </div>
+
+      <!-- Hộp phản hồi / giải thích -->
+      <div id="feedback-box" class="hidden mt-4 p-4 rounded-2xl border transition-all duration-300">
+        <div class="flex items-start gap-3">
+          <div id="feedback-icon" class="text-2xl leading-none mt-0.5"></div>
+          <div class="flex-1">
+            <h3 id="feedback-title" class="font-extrabold text-sm sm:text-base mb-1"></h3>
+            <p id="feedback-desc" class="text-xs sm:text-sm leading-relaxed text-slate-700 font-medium"></p>
+          </div>
+        </div>
+        <div id="next-btn-wrap" class="hidden mt-3 flex justify-end">
+          <button id="next-btn" type="button"
+            class="btn-choice px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold shadow-md flex items-center gap-1.5 cursor-pointer">
+            <span>Tiếp theo</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Màn hình câu hỏi tổng kết khi xé bỏ toàn bộ 6 nhãn dán -->
+  <div id="victory-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-sm">
+    <div class="glass-card max-w-md w-full rounded-3xl p-6 sm:p-8 text-center animate-pop-in border-2 border-white">
+      <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-rose-100 to-teal-100 flex items-center justify-center shadow-inner">
+        <svg class="w-12 h-12 text-rose-500 heart-glow" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+      </div>
+
+      <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 mb-6 leading-snug">
+        Sau tất cả, bạn đã hiểu thêm về người tự kỷ chưa?
+      </h2>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button id="victory-yes-btn" type="button"
+          class="btn-choice w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-teal-500 via-emerald-500 to-sky-500 text-white font-extrabold text-base shadow-lg border-b-4 border-teal-700 cursor-pointer">
+          Rồi
+        </button>
+
+        <button id="victory-no-btn" type="button"
+          class="btn-choice w-full py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-base shadow-lg border-b-4 border-slate-300 cursor-pointer">
+          Chưa
+        </button>
+      </div>
+
+      <button id="replay-btn" type="button"
+        class="mt-4 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 underline underline-offset-4 cursor-pointer">
+        Chơi lại từ đầu ↻
+      </button>
+    </div>
+  </div>
+
+  <!-- Khung mờ trắng bo tròn sau khi chọn "Rồi" -->
+  <div id="reflection-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/20 backdrop-blur-[2px]">
+    <div class="w-full max-w-lg rounded-3xl bg-white/85 backdrop-blur-md p-6 sm:p-8 text-center shadow-2xl border border-white/90 animate-pop-in">
+      <p class="text-lg sm:text-xl font-extrabold text-slate-800 leading-snug mb-3">
+        Không có điểm số cho câu hỏi này.
+      </p>
+      <p class="text-sm sm:text-base font-medium text-slate-700 leading-relaxed mb-3">
+        Bởi không một bài kiểm tra nào có thể giúp bạn hiểu hết một con người.
+      </p>
+      <p class="text-sm sm:text-base font-semibold text-teal-800 leading-relaxed mb-6">
+        Hiểu biết bắt đầu từ kiến thức. Thấu hiểu bắt đầu từ việc lắng nghe.
+      </p>
+
+      <button id="reflection-replay-btn" type="button"
+        class="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm sm:text-base px-6 py-3 shadow-md cursor-pointer transition">
+        <span>Chơi lại từ đầu</span>
+        <span aria-hidden="true">↻</span>
+      </button>
+    </div>
+  </div>
+
+  <footer class="relative z-10 text-center mt-2"></footer>
+
+  <script>
+    // =========================================================================
+    // 1. DỮ LIỆU 6 NHÃN DÁN & CÂU HỎI GIÁO DỤC
+    // =========================================================================
+    const LABELS_DATA = [
+      {
+        id: 0,
+        text: "KHÓ GẦN",
+        rotate: -3,
+        grad: "url(#olive-tape-grad-1)",
+        question: "Người tự kỷ thường tỏ ra khó gần là vì họ không có thiện cảm với mọi người xung quanh.",
+        answer: "prejudice",
+        explanation: "Họ có thể gặp khó khăn trong giao tiếp mắt hoặc ngôn ngữ cơ thể, nhưng vẫn rất quan tâm đến người khác theo cách riêng."
+      },
+      {
+        id: 1,
+        text: "VÔ CẢM",
+        rotate: 2.5,
+        grad: "url(#olive-tape-grad-2)",
+        question: "Người tự kỷ không có cảm xúc và không thể đồng cảm với người khác.",
+        answer: "prejudice",
+        explanation: "Nhiều người tự kỷ cảm nhận cảm xúc rất sâu sắc, chỉ là cách biểu đạt ra bên ngoài khác với số đông."
+      },
+      {
+        id: 2,
+        text: "KHÔNG MUỐN KẾT BẠN",
+        rotate: -2,
+        grad: "url(#olive-tape-grad-1)",
+        question: "Người tự kỷ chỉ thích ở một mình và hoàn toàn không muốn có bạn bè.",
+        answer: "prejudice",
+        explanation: "Phần lớn người tự kỷ vẫn mong muốn có tình bạn và sự kết nối chân thành, dù họ cần môi trường an toàn và sự kiên nhẫn hơn."
+      },
+      {
+        id: 3,
+        text: "KHÔNG THỂ HÒA NHẬP",
+        rotate: 3,
+        grad: "url(#olive-tape-grad-2)",
+        question: "Người tự kỷ không thể học tập, làm việc hay hòa nhập với xã hội.",
+        answer: "prejudice",
+        explanation: "Với sự thấu hiểu và hỗ trợ phù hợp, người tự kỷ hoàn toàn có thể học tập, làm việc hiệu quả và đóng góp giá trị lớn cho cộng đồng."
+      },
+      {
+        id: 4,
+        text: "CHẬM HIỂU",
+        rotate: -1.5,
+        grad: "url(#olive-tape-grad-1)",
+        question: "Tất cả người tự kỷ đều có khả năng trí tuệ thấp và tiếp thu chậm hơn người khác.",
+        answer: "prejudice",
+        explanation: "Tự kỷ là một phổ rộng (Autism Spectrum). Nhiều người tự kỷ có trí thông minh trung bình hoặc vượt trội, thậm chí có khả năng đặc biệt về nghệ thuật, logic hay ghi nhớ."
+      },
+      {
+        id: 5,
+        text: "KHÓ KIỂM SOÁT",
+        rotate: 2,
+        grad: "url(#olive-tape-grad-2)",
+        question: "Âm thanh lớn, ánh sáng mạnh hoặc thay đổi đột ngột có thể khiến người tự kỷ bị quá tải giác quan và phản ứng mạnh.",
+        answer: "fact",
+        explanation: "Khi bị quá tải giác quan (meltdown), đó là phản ứng tự nhiên của hệ thần kinh trước kích thích quá mức chứ không phải cố ý gây rối."
+      }
+    ];
+
+    const LEFT_TAPE_PATH = "M 12,4 L 250,4 L 243,14 L 255,25 L 244,36 L 254,47 L 246,58 L 252,68 L 222,67 L 190,69 L 154,66 L 118,69 L 82,66 L 46,69 L 12,68 L 19,58 L 10,48 L 18,37 L 9,26 L 17,15 Z";
+    const RIGHT_TAPE_PATH = "M 250,4 L 488,4 L 482,15 L 490,26 L 481,37 L 489,48 L 480,59 L 488,68 L 452,66 L 414,69 L 378,66 L 340,69 L 302,66 L 270,69 L 252,68 L 246,58 L 254,47 L 244,36 L 255,25 L 243,14 Z";
+
+    // =========================================================================
+    // 2. ÂM THANH (WEB AUDIO API)
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playPaperRipSound() {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+
+      const duration = 0.42;
+      const sampleRate = audioCtx.sampleRate;
+      const bufferSize = Math.floor(sampleRate * duration);
+      const buffer = audioCtx.createBuffer(1, bufferSize, sampleRate);
+      const data = buffer.getChannelData(0);
+
+      for (let i = 0; i < bufferSize; i++) {
+        const progress = i / bufferSize;
+        const crackle = Math.random() > 0.85 ? 1.4 : 0.7;
+        const envelope = Math.sin(progress * Math.PI) * (1 - progress * 0.35);
+        data[i] = (Math.random() * 2 - 1) * envelope * crackle;
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const bandpass = audioCtx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.Q.value = 1.6;
+      bandpass.frequency.setValueAtTime(950, audioCtx.currentTime);
+      bandpass.frequency.exponentialRampToValueAtTime(3200, audioCtx.currentTime + 0.18);
+      bandpass.frequency.exponentialRampToValueAtTime(1400, audioCtx.currentTime + duration);
+
+      const highpass = audioCtx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 500;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.01, audioCtx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.45, audioCtx.currentTime + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      noise.connect(bandpass);
+      bandpass.connect(highpass);
+      highpass.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start();
+    }
+
+    function playWrongSound() {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.linearRampToValueAtTime(185, now + 0.2);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+
+    function playVictorySound() {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const melody = [523.25, 659.25, 783.99, 659.25, 1046.5];
+      melody.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.12);
+        gain.gain.setValueAtTime(0.14, now + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.5);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i * 0.12);
+        osc.stop(now + i * 0.12 + 0.52);
+      });
+    }
+
+    // =========================================================================
+    // 3. HIỆU ỨNG PHÁO GIẤY CONFETTI
+    // =========================================================================
+    let confettiActive = false;
+    let confettiRafId = null;
+
+    function startConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      confettiActive = true;
+
+      const colors = ['#f43f5e', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ec4899', '#fde047'];
+      const pieces = Array.from({ length: 130 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height,
+        w: Math.random() * 10 + 6,
+        h: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: Math.random() * 3 - 1.5,
+        vy: Math.random() * 4 + 2.5,
+        angle: Math.random() * Math.PI * 2,
+        spin: Math.random() * 0.15 - 0.075
+      }));
+
+      function loop() {
+        if (!confettiActive) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          return;
+        }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.angle += p.spin;
+          if (p.y > canvas.height + 20) {
+            p.y = -20;
+            p.x = Math.random() * canvas.width;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        confettiRafId = requestAnimationFrame(loop);
+      }
+      loop();
+    }
+
+    function stopConfetti() {
+      confettiActive = false;
+      if (confettiRafId) {
+        cancelAnimationFrame(confettiRafId);
+        confettiRafId = null;
+      }
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // =========================================================================
+    // 4. LOGIC TRÒ CHƠI CHÍNH & LUỒNG TỔNG KẾT
+    // =========================================================================
+    let removedIds = new Set();
+    let currentId = 0;
+    let isLocked = false;
+
+    const labelsContainer = document.getElementById('labels-container');
+    const progressText = document.getElementById('progress-text');
+    const currentLabelName = document.getElementById('current-label-name');
+    const questionText = document.getElementById('question-text');
+    const questionCard = document.getElementById('question-card');
+    const choicesArea = document.getElementById('choices-area');
+    const feedbackBox = document.getElementById('feedback-box');
+    const feedbackIcon = document.getElementById('feedback-icon');
+    const feedbackTitle = document.getElementById('feedback-title');
+    const feedbackDesc = document.getElementById('feedback-desc');
+    const nextBtnWrap = document.getElementById('next-btn-wrap');
+    const nextBtn = document.getElementById('next-btn');
+    const victoryOverlay = document.getElementById('victory-overlay');
+    const reflectionOverlay = document.getElementById('reflection-overlay');
+    const victoryYesBtn = document.getElementById('victory-yes-btn');
+    const victoryNoBtn = document.getElementById('victory-no-btn');
+    const replayBtn = document.getElementById('replay-btn');
+    const reflectionReplayBtn = document.getElementById('reflection-replay-btn');
+    const soundToggle = document.getElementById('sound-toggle');
+    const soundIcon = document.getElementById('sound-icon');
+
+    function setOverlayVisible(overlay, visible) {
+      if (!overlay) return;
+      if (visible) {
+        overlay.classList.remove('hidden');
+        overlay.style.display = 'flex';
+      } else {
+        overlay.classList.add('hidden');
+        overlay.style.display = 'none';
+      }
+    }
+
+    function renderLabels() {
+      labelsContainer.innerHTML = '';
+      LABELS_DATA.forEach((item, idx) => {
+        const wrapper = document.createElement('div');
+        wrapper.role = 'button';
+        wrapper.tabIndex = 0;
+        wrapper.dataset.id = item.id;
+        wrapper.className = `tape-wrapper ${
+          removedIds.has(item.id) ? 'removed' : ''
+        } ${currentId === item.id && !removedIds.has(item.id) ? 'active' : ''}`;
+        wrapper.style.transform = `rotate(${item.rotate}deg)`;
+        wrapper.style.zIndex = idx + 1;
+
+        const leftHalf = document.createElement('div');
+        leftHalf.className = 'tape-half tape-half-left';
+        leftHalf.innerHTML = `
+          <svg class="tape-svg" viewBox="0 0 500 72" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="${LEFT_TAPE_PATH}" fill="${item.grad}" filter="url(#washi-noise)"/>
+            <rect x="78" y="19" width="44" height="10" rx="1.5" fill="#e8eed0" opacity="0.52" transform="rotate(-1.5 100 24)"/>
+          </svg>
+          <div class="tape-text-layer" style="clip-path: polygon(0 0, 50% 0, 48.8% 20%, 51% 35%, 48.8% 52%, 50.8% 68%, 49.2% 85%, 50.4% 100%, 0 100%);">
+            ${item.text}
+          </div>
+        `;
+
+        const rightHalf = document.createElement('div');
+        rightHalf.className = 'tape-half tape-half-right';
+        rightHalf.innerHTML = `
+          <svg class="tape-svg" viewBox="0 0 500 72" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="${RIGHT_TAPE_PATH}" fill="${item.grad}" filter="url(#washi-noise)"/>
+          </svg>
+          <div class="tape-text-layer" style="clip-path: polygon(50% 0, 100% 0, 100% 100%, 50.4% 100%, 49.2% 85%, 50.8% 68%, 48.8% 52%, 51% 35%, 48.8% 20%);">
+            ${item.text}
+          </div>
+        `;
+
+        wrapper.appendChild(leftHalf);
+        wrapper.appendChild(rightHalf);
+
+        wrapper.addEventListener('click', () => {
+          if (removedIds.has(item.id) || wrapper.classList.contains('tearing')) return;
+          isLocked = false;
+          selectLabel(item.id);
+        });
+
+        wrapper.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            wrapper.click();
+          }
+        });
+
+        labelsContainer.appendChild(wrapper);
+      });
+    }
+
+    function selectLabel(id) {
+      currentId = id;
+      const item = LABELS_DATA.find(l => l.id === id);
+      if (!item) return;
+
+      document.querySelectorAll('.tape-wrapper').forEach(el => {
+        const elId = Number(el.dataset.id);
+        if (elId === id && !removedIds.has(elId)) {
+          el.classList.add('active');
+        } else {
+          el.classList.remove('active');
+        }
+      });
+
+      if (currentLabelName) currentLabelName.textContent = item.text;
+      questionText.textContent = item.question;
+      feedbackBox.classList.add('hidden');
+      nextBtnWrap.classList.add('hidden');
+      choicesArea.classList.remove('opacity-50', 'pointer-events-none');
+    }
+
+    function updateProgress() {
+      progressText.textContent = `${removedIds.size}/${LABELS_DATA.length}`;
+    }
+
+    function getNextAvailableId() {
+      const remaining = LABELS_DATA.filter(l => !removedIds.has(l.id));
+      if (remaining.length === 0) return null;
+      const afterCurrent = remaining.find(l => l.id > currentId);
+      return afterCurrent ? afterCurrent.id : remaining[0].id;
+    }
+
+    function handleChoice(choice) {
+      if (isLocked) return;
+      const item = LABELS_DATA.find(l => l.id === currentId);
+      if (!item) return;
+
+      if (choice === item.answer) {
+        isLocked = true;
+        playPaperRipSound();
+        removedIds.add(item.id);
+        updateProgress();
+
+        const tapeEl = document.querySelector(`.tape-wrapper[data-id="${item.id}"]`);
+        if (tapeEl) {
+          tapeEl.classList.remove('active');
+          tapeEl.classList.add('tearing');
+          setTimeout(() => {
+            tapeEl.classList.add('removed');
+          }, 650);
+        }
+
+        feedbackBox.classList.remove('hidden', 'bg-rose-50', 'border-rose-200');
+        feedbackBox.classList.add('bg-emerald-50', 'border-emerald-200');
+        feedbackIcon.textContent = '✨';
+        feedbackTitle.className = 'font-extrabold text-sm sm:text-base mb-1 text-emerald-800';
+        feedbackTitle.textContent = 'Chính xác! Bạn đã gỡ bỏ thành công một nhãn dán.';
+        feedbackDesc.textContent = item.explanation;
+
+        if (removedIds.size === LABELS_DATA.length) {
+          nextBtnWrap.classList.add('hidden');
+          setTimeout(() => {
+            playVictorySound();
+            startConfetti();
+            setOverlayVisible(reflectionOverlay, false);
+            setOverlayVisible(victoryOverlay, true);
+          }, 950);
+        } else {
+          nextBtnWrap.classList.remove('hidden');
+        }
+      } else {
+        playWrongSound();
+        questionCard.classList.remove('shake-animation');
+        void questionCard.offsetWidth;
+        questionCard.classList.add('shake-animation');
+
+        feedbackBox.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200');
+        feedbackBox.classList.add('bg-rose-50', 'border-rose-200');
+        feedbackIcon.textContent = '💭';
+        feedbackTitle.className = 'font-extrabold text-sm sm:text-base mb-1 text-rose-800';
+        feedbackTitle.textContent = 'Chưa đúng, thử suy nghĩ lại nhé!';
+        feedbackDesc.textContent = 'Hãy đọc kỹ câu hỏi và cân nhắc xem đó là góc nhìn định kiến hay thực tế phổ biến.';
+        nextBtnWrap.classList.add('hidden');
+      }
+    }
+
+    function showReflectionAfterYes() {
+      setOverlayVisible(victoryOverlay, false);
+      setOverlayVisible(reflectionOverlay, true);
+    }
+
+    function resetGame() {
+      removedIds.clear();
+      currentId = 0;
+      isLocked = false;
+      stopConfetti();
+      updateProgress();
+
+      setOverlayVisible(victoryOverlay, false);
+      setOverlayVisible(reflectionOverlay, false);
+
+      renderLabels();
+      selectLabel(0);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      choicesArea.querySelectorAll('button[data-choice]').forEach(btn => {
+        btn.addEventListener('click', () => handleChoice(btn.dataset.choice));
+      });
+
+      nextBtn.addEventListener('click', () => {
+        const nextId = getNextAvailableId();
+        if (nextId === null) return;
+        isLocked = false;
+        selectLabel(nextId);
+      });
+
+      if (victoryYesBtn) {
+        victoryYesBtn.addEventListener('click', showReflectionAfterYes);
+      }
+
+      if (victoryNoBtn) {
+        victoryNoBtn.addEventListener('click', resetGame);
+      }
+
+      if (replayBtn) {
+        replayBtn.addEventListener('click', resetGame);
+      }
+
+      if (reflectionReplayBtn) {
+        reflectionReplayBtn.addEventListener('click', resetGame);
+      }
+
+      soundToggle.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+        if (soundEnabled) initAudio();
+      });
+
+      window.addEventListener('resize', () => {
+        const canvas = document.getElementById('confetti-canvas');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      });
+
+      setOverlayVisible(victoryOverlay, false);
+      setOverlayVisible(reflectionOverlay, false);
+      updateProgress();
+      renderLabels();
+      selectLabel(0);
+    });
+  </script>
+</body>
+</html>
